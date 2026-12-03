@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! SigmaOS-maps-application: maps application component model.
 //!
 //! Real implementation: maps, events, validation, deterministic storage.
