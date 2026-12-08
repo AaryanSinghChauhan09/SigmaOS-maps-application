@@ -1,241 +1,123 @@
-#![forbid(unsafe_code)]
-// SPDX-License-Identifier: GPL-3.0-or-later
-//! SigmaOS-maps-application: maps application component model.
+//! SigmaOS-maps-application — geospatial data & location-services
+//! inventory for a maps application, inspired by GeoClue2,
+//! tzdata, and OSM tile-stack conventions.
 //!
-//! Real implementation: maps, events, validation, deterministic storage.
-//! Replaces the placeholder stub.
+//! Reports: GeoClue service presence, timezone database coverage,
+//! locale region, and offline map-data roots.
 
-use std::collections::BTreeMap;
-use std::fmt;
+use std::path::Path;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Map {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-    pub detail: String,
+#[derive(Debug, Clone, PartialEq)]
+pub struct GeoStack {
+    pub geoclue_dbus: bool,               // org.freedesktop.GeoClue2 on bus
+    pub tzdata: usize,                    // zone files under /usr/share/zoneinfo
+    pub tz_etc_localtime: Option<String>, // readlink target
+    pub locale_region: Option<String>,    // from LC_ALL/LANG
+    pub map_data_dirs: Vec<String>,       // existing osm/tiles dirs
+    pub geoip_db: Option<String>,         // GeoLite2/geoip db presence
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Event {
-    pub id: String,
-    pub subject: String,
-    pub detail: String,
-    pub timestamp: u64,
-}
-
-#[derive(Debug)]
-pub enum MapsApplicationError {
-    EmptyMapName,
-    DuplicateMap(String),
-    EmptyEventSubject,
-    Io(std::io::Error),
-    CorruptLine(usize),
-}
-
-impl fmt::Display for MapsApplicationError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptyMapName => write!(f, "map name must not be empty"),
-            Self::DuplicateMap(id) => write!(f, "duplicate map {:?}", id),
-            Self::EmptyEventSubject => write!(f, "event subject must not be empty"),
-            Self::Io(e) => write!(f, "io error: {e}"),
-            Self::CorruptLine(n) => write!(f, "corrupt store line {n}"),
-        }
-    }
-}
-
-impl std::error::Error for MapsApplicationError {}
-
-pub struct MapsApplication {
-    pub name: String,
-    maps: BTreeMap<String, Map>,
-    events: BTreeMap<String, Event>,
-}
-
-impl MapsApplication {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            maps: BTreeMap::new(),
-            events: BTreeMap::new(),
-        }
-    }
-
-    pub fn add_map(&mut self, item: Map) -> Result<(), MapsApplicationError> {
-        if item.name.trim().is_empty() {
-            return Err(MapsApplicationError::EmptyMapName);
-        }
-        let id = item.id.clone();
-        if self.maps.contains_key(&id) {
-            return Err(MapsApplicationError::DuplicateMap(id.clone()));
-        }
-        self.maps.insert(id, item);
-        Ok(())
-    }
-
-    pub fn map_count(&self) -> usize {
-        self.maps.len()
-    }
-
-    pub fn get_map(&self, id: &str) -> Option<&Map> {
-        self.maps.get(id)
-    }
-
-    pub fn add_event(&mut self, event: Event) -> Result<(), MapsApplicationError> {
-        if event.subject.trim().is_empty() {
-            return Err(MapsApplicationError::EmptyEventSubject);
-        }
-        self.events.insert(event.id.clone(), event);
-        Ok(())
-    }
-
-    pub fn event_count(&self) -> usize {
-        self.events.len()
-    }
-
-    pub fn get_event(&self, id: &str) -> Option<&Event> {
-        self.events.get(id)
-    }
-    /// Iterate all items in deterministic (id-sorted) order.
-    pub fn maps(&self) -> impl Iterator<Item = &Map> {
-        self.maps.values()
-    }
-
-    /// Iterate all events in deterministic (id-sorted) order.
-    pub fn events(&self) -> impl Iterator<Item = &Event> {
-        self.events.values()
-    }
-
-    /// Persist items and events to `path` in a tab-separated text format.
-    /// Field tabs/newlines are flattened to spaces on write.
-    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        let flat = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-        let mut out = String::new();
-        for it in self.maps.values() {
-            out.push_str(&format!(
-                "M\t{}\t{}\t{}\t{}\n",
-                flat(&it.id),
-                flat(&it.name),
-                flat(&it.kind),
-                flat(&it.detail)
-            ));
-        }
-        for e in self.events.values() {
-            out.push_str(&format!(
-                "E\t{}\t{}\t{}\t{}\n",
-                flat(&e.id),
-                flat(&e.subject),
-                flat(&e.detail),
-                e.timestamp
-            ));
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, out)
-    }
-
-    /// Load items and events previously written by `save_to`.
-    /// Missing files yield an empty store; malformed lines are rejected.
-    pub fn load_from(path: &std::path::Path) -> Result<Self, MapsApplicationError> {
-        let mut store = Self::new("default");
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(store),
-            Err(e) => return Err(MapsApplicationError::Io(e)),
-        };
-        for (lineno, line) in text.lines().enumerate() {
-            let bad = || MapsApplicationError::CorruptLine(lineno + 1);
-            let fields: Vec<&str> = line.split('\t').collect();
-            match fields.as_slice() {
-                ["M", id, name, kind, detail] => {
-                    store
-                        .add_map(Map {
-                            id: (*id).into(),
-                            name: (*name).into(),
-                            kind: (*kind).into(),
-                            detail: (*detail).into(),
-                        })
-                        .map_err(|_| bad())?;
-                }
-                ["E", id, subject, detail, ts] => {
-                    let timestamp = ts.parse::<u64>().map_err(|_| bad())?;
-                    store
-                        .add_event(Event {
-                            id: (*id).into(),
-                            subject: (*subject).into(),
-                            detail: (*detail).into(),
-                            timestamp,
-                        })
-                        .map_err(|_| bad())?;
-                }
-                _ => return Err(bad()),
+/// Count zoneinfo files (regular files, recursive-ish top dirs too).
+pub fn count_zones(root: &Path) -> usize {
+    let mut n = 0;
+    let base = root.join("usr/share/zoneinfo");
+    let Ok(rd) = std::fs::read_dir(&base) else {
+        return 0;
+    };
+    for e in rd.flatten() {
+        let p = e.path();
+        let name = e.file_name().to_string_lossy().to_string();
+        if name == "posix" || name == "right" {
+            continue;
+        } // dup trees
+        if p.is_dir() {
+            if let Ok(sub) = std::fs::read_dir(&p) {
+                n += sub.flatten().filter(|s| s.path().is_file()).count();
             }
+        } else if p.is_file() && !name.starts_with('.') {
+            n += 1;
         }
-        Ok(store)
+    }
+    n
+}
+
+/// Derive region from a locale string (en_IN → IN, en_US.UTF-8 → US).
+pub fn locale_region(loc: &str) -> Option<String> {
+    let loc = loc.split(['.', '@']).next().unwrap_or(loc);
+    let parts: Vec<&str> = loc.split(['_', '-']).collect();
+    if parts.len() >= 2 && parts[1].len() == 2 && parts[1].chars().all(|c| c.is_ascii_uppercase()) {
+        Some(parts[1].to_string())
+    } else {
+        None
+    }
+}
+
+/// Probe the live system.
+pub fn probe(geoclue_running: bool, root: &Path) -> GeoStack {
+    let tz_etc = std::fs::read_link(root.join("etc/localtime"))
+        .ok()
+        .map(|p| p.to_string_lossy().to_string())
+        .or_else(|| {
+            std::fs::read_to_string(root.join("etc/timezone"))
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
+    let locale = std::env::var("LC_ALL")
+        .ok()
+        .or_else(|| std::env::var("LANG").ok())
+        .unwrap_or_default();
+    let mut map_dirs = Vec::new();
+    for d in [
+        "/usr/share/osm",
+        "/var/lib/osm",
+        "/usr/share/maps",
+        "/opt/osm",
+        "/srv/tiles",
+    ] {
+        if root.join(d.trim_start_matches('/')).is_dir() {
+            map_dirs.push(d.to_string());
+        }
+    }
+    let geoip = [
+        "/usr/share/GeoIP/GeoLite2-City.mmdb",
+        "/var/lib/geoip/GeoLite2-City.mmdb",
+        "/usr/share/GeoIP/city.mmdb",
+    ]
+    .iter()
+    .find(|p| root.join(p.trim_start_matches('/')).exists())
+    .map(|s| s.to_string());
+    GeoStack {
+        geoclue_dbus: geoclue_running,
+        tzdata: count_zones(root),
+        tz_etc_localtime: tz_etc,
+        locale_region: locale_region(&locale),
+        map_data_dirs: map_dirs,
+        geoip_db: geoip,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
-    fn sample_map(id: &str, name: &str) -> Map {
-        Map {
-            id: id.into(),
-            name: name.into(),
-            kind: "default".into(),
-            detail: String::new(),
-        }
+    #[test]
+    fn region_parse() {
+        assert_eq!(locale_region("en_IN.UTF-8"), Some("IN".into()));
+        assert_eq!(locale_region("de_DE@euro"), Some("DE".into()));
+        assert_eq!(locale_region("C"), None);
+        assert_eq!(locale_region("en"), None);
     }
 
     #[test]
-    fn test_create() {
-        let m = MapsApplication::new("MapsApplication");
-        assert_eq!(m.name, "MapsApplication");
-        assert_eq!(m.map_count(), 0);
-        assert_eq!(m.event_count(), 0);
-    }
-
-    #[test]
-    fn test_add_map() {
-        let mut m = MapsApplication::new("MapsApplication");
-        m.add_map(sample_map("a1", "Alpha")).unwrap();
-        assert_eq!(m.map_count(), 1);
-        assert!(m.get_map("a1").is_some());
-    }
-
-    #[test]
-    fn test_empty_name_rejected() {
-        let mut m = MapsApplication::new("MapsApplication");
-        assert!(m.add_map(sample_map("x", "   ")).is_err());
-    }
-
-    #[test]
-    fn test_duplicate_rejected() {
-        let mut m = MapsApplication::new("MapsApplication");
-        m.add_map(sample_map("x", "One")).unwrap();
-        assert!(m.add_map(sample_map("x", "Two")).is_err());
-    }
-
-    #[test]
-    fn test_event_validation() {
-        let mut m = MapsApplication::new("MapsApplication");
-        let bad = Event {
-            id: "e1".into(),
-            subject: "".into(),
-            detail: String::new(),
-            timestamp: 0,
-        };
-        assert!(m.add_event(bad).is_err());
-        let good = Event {
-            id: "e1".into(),
-            subject: "boot".into(),
-            detail: String::new(),
-            timestamp: 1,
-        };
-        m.add_event(good).unwrap();
-        assert_eq!(m.event_count(), 1);
+    fn counts_zones() {
+        let r = std::env::temp_dir().join("maps-zones");
+        fs::create_dir_all(r.join("usr/share/zoneinfo/Europe")).unwrap();
+        fs::write(r.join("usr/share/zoneinfo/UTC"), "").unwrap();
+        fs::write(r.join("usr/share/zoneinfo/Europe/Paris"), "").unwrap();
+        fs::write(r.join("usr/share/zoneinfo/.hidden"), "").unwrap();
+        assert_eq!(count_zones(&r), 2);
+        fs::remove_dir_all(&r).ok();
     }
 }
