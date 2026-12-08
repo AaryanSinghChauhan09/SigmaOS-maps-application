@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-maps-application — CLI over the persistent map store.
 //!
 //! Commands:
