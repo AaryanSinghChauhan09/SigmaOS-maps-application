@@ -1,6 +1,6 @@
 ---
 name: sigmaos-maps-application-maintenance
-description: Maintain SigmaOS-maps-application (system): Maps Application
+description: "Maintain SigmaOS-maps-application (system): Maps Application"
 ---
 
 # SigmaOS-maps-application Maintenance & Parity Skill
