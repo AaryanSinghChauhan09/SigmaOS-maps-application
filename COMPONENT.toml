@@ -7,7 +7,7 @@ description = "Maps Application"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["SigmaOS-maps-application", "sigmaos-maps-application"]
 depends_on = []
 
 [maturity]
