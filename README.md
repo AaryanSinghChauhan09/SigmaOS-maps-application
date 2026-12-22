@@ -1,6 +1,6 @@
 # SigmaOS-maps-application
 
-- **Description:** Maps Application
+- **Description:** Maps application — geospatial data and location-services client
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~150 non-empty LOC
 - **Tests:** `tests/` present

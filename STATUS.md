@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** Maps Application
+- **Description:** Maps application — geospatial data and location-services client
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-maps-application` · Version `0.1.0` · Kind `desktop_applications` · Category `Desktop Applications`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

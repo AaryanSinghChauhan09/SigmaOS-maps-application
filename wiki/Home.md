@@ -1,10 +1,10 @@
 # SigmaOS-maps-application
 
-Maps Application
+Maps application — geospatial data and location-services client
 
 ## Overview
 
-`SigmaOS-maps-application` — Maps Application. It follows the fleet-wide
+`SigmaOS-maps-application` — Maps application — geospatial data and location-services client. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 

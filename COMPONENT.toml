@@ -3,7 +3,7 @@ name = "SigmaOS-maps-application"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Maps Application"
+description = "Maps application — geospatial data and location-services client"
 upstream = []
 
 [contract]

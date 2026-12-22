@@ -1,6 +1,6 @@
 # SigmaOS-maps-application Component Wiki
 
-Maps Application
+Maps application — geospatial data and location-services client
 
 ## Component contract
 
