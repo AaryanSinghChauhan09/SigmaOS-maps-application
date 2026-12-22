@@ -3,7 +3,7 @@ name = "SigmaOS-maps-application"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "SigmaOS maps-application component - desktop_applications"
+description = "Maps application — geospatial data and location-services client"
 
 [lib]
 name = "maps_application"
