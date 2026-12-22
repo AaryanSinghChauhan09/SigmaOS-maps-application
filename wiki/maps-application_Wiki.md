@@ -4,7 +4,7 @@ Maps Application
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `SigmaOS-maps-application`, `sigmaos-maps-application`
 - **Maturity:** Implemented
 - **Language:** rust
 
