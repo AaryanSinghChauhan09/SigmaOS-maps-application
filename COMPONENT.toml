@@ -4,6 +4,7 @@ tier = 2
 stability = "beta"
 language = "rust"
 description = "Maps application — geospatial data and location-services client"
+license = "GPL-3.0-or-later"
 upstream = []
 
 [contract]
